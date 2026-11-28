@@ -1,0 +1,85 @@
+name: Bug report
+description: Something went wrong in the PC version (crash, black screen, graphics, sound, controls...)
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Please attach the log file** - without it most problems can't be tracked down.
+
+        The log is `ForgottenSandsRecomp.log`, in the same folder as `ForgottenSandsRecomp.exe`. It always holds the
+        latest run, so grab it right after the problem happens.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem, and what you expected to happen instead.
+      placeholder: "After the second cutscene in the palace the screen goes black, but the sound keeps playing."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps that lead to the problem, and whether it happens every time.
+      placeholder: |
+        1. Load the save at ...
+        2. Walk to ...
+        3. ...
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release you downloaded, for example 1.2.
+      placeholder: "1.2"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+      placeholder: "AMD Ryzen 7 5800X"
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver version
+      placeholder: "NVIDIA RTX 3070, driver 566.36"
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file (ForgottenSandsRecomp.log)
+      description: |
+        Drag and drop `ForgottenSandsRecomp.log` into this box (or click here and paste it).
+        It is next to `ForgottenSandsRecomp.exe`.
+      placeholder: Drop ForgottenSandsRecomp.log here
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, videos, settings you changed (settings.toml), or anything else that might help.
+    validations:
+      required: false
