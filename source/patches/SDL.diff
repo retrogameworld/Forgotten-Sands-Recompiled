@@ -1,8 +1,8 @@
 diff --git a/src/audio/SDL_audio.c b/src/audio/SDL_audio.c
-index 96586fe77..8e93aec54 100644
+index 96586fe77..bd631d869 100644
 --- a/src/audio/SDL_audio.c
 +++ b/src/audio/SDL_audio.c
-@@ -1,1797 +1,1808 @@
+@@ -1,1797 +1,1811 @@
 -/*
 -  Simple DirectMedia Layer
 -  Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
@@ -2357,6 +2357,7 @@ index 96586fe77..8e93aec54 100644
 +/* FSRecomp Step 37: how often the device asked for sound while the queue had less than it needed (an audible gap:
 +   the rest is silence), counted once the game has queued its first sound */
 +int SDL_FS_QueueShortfalls = 0;
++int SDL_FS_PullBytesMax = 0, SDL_FS_Pulls = 0;
 +Uint64 SDL_FS_QueueShortBytes = 0;
 +static int SDL_FS_QueueStarted = 0;
 +
@@ -2370,6 +2371,8 @@ index 96586fe77..8e93aec54 100644
 +    SDL_assert(!device->iscapture); /* this shouldn't ever happen, right?! */
 +    SDL_assert(len >= 0);           /* this shouldn't ever happen, right?! */
 +
++    SDL_FS_PullBytesMax = SDL_max(SDL_FS_PullBytesMax, len); /* FSRecomp Step 38i diag */
++    SDL_FS_Pulls++;
 +    dequeued = SDL_ReadFromDataQueue(device->buffer_queue, stream, len);
 +    stream += dequeued;
 +    len -= (int)dequeued;
@@ -3609,10 +3612,10 @@ index 96586fe77..8e93aec54 100644
 +
 +/* vi: set ts=4 sw=4 expandtab: */
 diff --git a/src/audio/aaudio/SDL_aaudio.c b/src/audio/aaudio/SDL_aaudio.c
-index 401fef6a8..5d95757a1 100644
+index 401fef6a8..9b6763f46 100644
 --- a/src/audio/aaudio/SDL_aaudio.c
 +++ b/src/audio/aaudio/SDL_aaudio.c
-@@ -1,530 +1,606 @@
+@@ -1,530 +1,627 @@
 -/*
 -  Simple DirectMedia Layer
 -  Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
@@ -4229,7 +4232,9 @@ index 401fef6a8..5d95757a1 100644
 +    ctx.AAudioStreamBuilder_setSharingMode(ctx.builder, (!iscapture && mmap) ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
 +}
 +
-+/* the buffer: FS_AAUDIO_BURSTS bursts (default 8) - enough to ride over a late write, small enough to stay in time */
++/* the buffer: FS_AAUDIO_BURSTS bursts (default 8) - enough to ride over a late write, small enough to stay in time.
++   Step 38g: SDL_FS_AAudioSetBufferBursts raises it; a rebuilt stream keeps the raised size. */
++static int SDL_FS_Bursts = 0;
 +static void FS_AfterOpen(AAudioStream *stream, SDL_bool iscapture)
 +{
 +    if (iscapture) {
@@ -4239,11 +4244,30 @@ index 401fef6a8..5d95757a1 100644
 +        const int32_t burst = ctx.AAudioStream_getFramesPerBurst(stream);
 +        if (burst > 0) {
 +            const char *hint = SDL_getenv("FS_AAUDIO_BURSTS");
-+            const int bursts = hint ? SDL_atoi(hint) : 8;
++            const int bursts = SDL_FS_Bursts > 0 ? SDL_FS_Bursts : hint ? SDL_atoi(hint) : 8;
 +            ctx.AAudioStream_setBufferSizeInFrames(stream, burst * (bursts > 0 ? bursts : 8));
 +        }
 +    }
 +    SDL_FS_PlaybackStream = stream;
++}
++
++/* FSRecomp Step 38g (GitHub #3, crackling on a Retroid Pocket 5): the game raises the buffer to this many bursts when
++   the device keeps running short (slower phones); returns the new buffer size in frames (0 = no stream) */
++int SDL_FS_AAudioSetBufferBursts(int bursts)
++{
++    AAudioStream *s = SDL_FS_PlaybackStream;
++    int32_t burst;
++    if (bursts > 0) {
++        SDL_FS_Bursts = bursts;
++    }
++    if (!s || bursts <= 0) {
++        return 0;
++    }
++    burst = ctx.AAudioStream_getFramesPerBurst(s);
++    if (burst <= 0) {
++        return 0;
++    }
++    return (int)ctx.AAudioStream_setBufferSizeInFrames(s, burst * bursts);
 +}
 +
 +int SDL_FS_AAudioInfo(int *xruns, int *bufferFrames, int *burstFrames)

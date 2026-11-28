@@ -1,4 +1,7 @@
 #include <stdafx.h>
+#ifdef __ANDROID__
+#include <sched.h>
+#endif
 #include <kernel/achievements.h>
 #ifdef __x86_64__
 #include <cpuid.h>
@@ -135,6 +138,17 @@ int main(int argc, char* argv[])
     // Step 37 test switch: FS_PROCESS_CPUS=<hex mask> runs the whole game on those host CPUs only (race tests).
     if (const char* m = getenv("FS_PROCESS_CPUS"))
         SetProcessAffinityMask(GetCurrentProcess(), DWORD_PTR(strtoull(m, nullptr, 16)));
+#elif defined(__ANDROID__)
+    // Step 38g test switch (GitHub #4: stuttering sound at 40-50 fps on a slower phone): FS_PROCESS_CPUS=<hex mask> keeps
+    // this thread - and so every game thread it starts - on those CPUs, to make a fast device as slow as a slower one.
+    if (const char* m = getenv("FS_PROCESS_CPUS"))
+    {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        const unsigned long long mask = strtoull(m, nullptr, 16);
+        for (int c = 0; c < 64; c++) if (mask & (1ull << c)) CPU_SET(c, &set);
+        sched_setaffinity(0, sizeof(set), &set);
+    }
 #endif
 
     os::process::CheckConsole();

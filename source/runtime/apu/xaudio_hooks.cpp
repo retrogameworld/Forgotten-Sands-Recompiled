@@ -11,6 +11,10 @@
 #include <kernel/function.h>
 #include <kernel/memory.h>
 #include <os/logger.h>
+#ifdef __ANDROID__
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 
 static thread_local bool t_xaudioThread = false;
 
@@ -18,6 +22,22 @@ PPC_FUNC_IMPL(__imp__sub_82D29FD8);
 PPC_FUNC(sub_82D29FD8)
 {
     t_xaudioThread = true;
+    // Step 38h (GitHub #4: stuttering sound on a phone at 40-50 fps): this is the game's own XAudio2 processing thread;
+    // our sound thread's game callbacks wait for it. With the CPU full it got no more time than any game thread: the
+    // callbacks then took 75-90 ms and a quarter of the sound was skipped (Odin under load). It now gets the same
+    // audio priority as our sound thread. FS_NO_XAUDIO_BOOST=1: off.
+    if (!getenv("FS_NO_XAUDIO_BOOST"))
+    {
+#ifdef __ANDROID__
+        const int r = setpriority(PRIO_PROCESS, gettid(), -19);
+        LOGFN("[audio] game's XAudio2 thread {} priority nice -19: {}", gettid(), r == 0 ? "ok" : strerror(errno));
+        extern void KeepAudioThreadOffSlowCores(); // (apu/driver/sdl2_driver.cpp: phones with much slower small cores)
+        KeepAudioThreadOffSlowCores();
+#elif defined(_WIN32)
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        LOGN("[audio] game's XAudio2 thread priority raised");
+#endif
+    }
     __imp__sub_82D29FD8(ctx, base);
 }
 

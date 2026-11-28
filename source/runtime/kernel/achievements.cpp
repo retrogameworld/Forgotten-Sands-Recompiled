@@ -1,5 +1,6 @@
 #include <stdafx.h>
 #include <deque>
+#include <set>
 #include <sstream>
 #include "memory.h"
 #include <os/logger.h>
@@ -161,7 +162,10 @@ void Achievements::Init(const std::filesystem::path& userDir)
             a.hasIcon ? fmt::format("\"icons/{}.png\"", a.id) : std::string("null"), i + 1 < g_list.size() ? "," : "");
     }
     f << "]\n";
-    LOGFN("[achievements] {} in the game, {} unlocked", g_list.size(), g_unlocked.size());
+    // (this game's XDBF data has one picture, 0x8000, the title's emblem, which all 40 achievements use)
+    std::set<uint32_t> images;
+    for (const auto& a : g_list) images.insert(a.imageId);
+    LOGFN("[achievements] {} in the game, {} unlocked ({} different icons)", g_list.size(), g_unlocked.size(), images.size());
 
     // tests: FS_TEST_UNLOCK=<id>[,<id>...]@<seconds> unlocks those achievements that many seconds after the start,
     // as if the game had (to see the notice, the list and the file without playing to one)

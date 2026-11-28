@@ -1,6 +1,6 @@
 # Forgotten Sands Recompiled
 
-**Version 1.2** - see the [changelog](CHANGELOG.md).
+**Version 1.2.1** - see the [changelog](CHANGELOG.md).
 
 An unofficial native port of **Prince of Persia: The Forgotten Sands** (Xbox 360) for **Windows PC** and **Android**,
 made by static recompilation. The game's Xbox 360 program was translated into native x86-64 and ARM64 code, and the
@@ -129,6 +129,8 @@ game files.
 ## Changelog
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Latest version:
+
+**1.2.1 (2026-11-28)** - the game's sound mixing runs at a higher priority, so the sound keeps up when the PC is busy.
 
 **1.2 (2026-11-27)** - achievements: the game's 40 achievements unlock with an on-screen notice (list and unlocks in
 the `achievements` folder next to your saves); the Uplay "Action completed" popup is gone.

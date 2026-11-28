@@ -2,6 +2,12 @@
 
 All releases of Forgotten Sands Recompiled (Windows PC). The newest version is at the top.
 
+## 1.2.1 (2026-11-28)
+
+- Sound: the game's own sound-mixing thread now runs at a higher priority, so the sound keeps up when the PC is busy
+  (from the Android sound fixes; the PC version had no reported sound problems).
+- The source code now includes the Android version's sound fixes (1.4.1 - 1.4.3).
+
 ## 1.2 (2026-11-27)
 
 - New: achievements. The game's 40 Xbox 360 achievements now unlock as you play. A notice with the achievement's icon,
