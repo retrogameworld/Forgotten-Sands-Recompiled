@@ -1,6 +1,6 @@
 # Forgotten Sands Recompiled
 
-**Version 1.2.1** - see the [changelog](CHANGELOG.md).
+**Version 1.3** - see the [changelog](CHANGELOG.md).
 
 An unofficial native port of **Prince of Persia: The Forgotten Sands** (Xbox 360) for **Windows PC** and **Android**,
 made by static recompilation. The game's Xbox 360 program was translated into native x86-64 and ARM64 code, and the
@@ -20,7 +20,7 @@ Entertainment.
 - 60 and 120 frames per second (or uncapped), with the game speed unchanged
 - Smooth menus and HUD at high frame rates (the game's Flash menus are blended between their own 24-30 fps frames)
 - FXAA anti-aliasing, borderless / exclusive fullscreen / windowed
-- PlayStation button pictures and PC wording in the menus and tutorials
+- Xbox or PlayStation button pictures in the menus and tutorials, matching your controller, and PC wording
 - The boot logos can be skipped
 - Many fixes over the original at high frame rates (camera close-ups, shadow cascades, sun glare, effects)
 - Shaders are translated in the background and kept in a cache, so later starts load faster
@@ -88,6 +88,7 @@ apply at the next start. The most important ones:
 | `vsync` | `true` = no tearing, the screen's refresh rate is the upper limit |
 | `display_mode` | `"borderless"` (default), `"fullscreen"` or `"windowed"` (Alt+Enter switches) |
 | `antialiasing` | `"fxaa_extreme"` (default), `"fxaa"` or `"off"` |
+| `button_style` | `"auto"` (default: Xbox buttons with an Xbox controller, PlayStation buttons otherwise), `"xbox"` or `"playstation"` |
 | `vibration` | controller rumble on / off |
 | `reset_achievements` | `true` = clear all achievements at the next start (saves are not touched); turns back to `false` by itself |
 
@@ -129,6 +130,9 @@ game files.
 ## Changelog
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Latest version:
+
+**1.3 (2026-12-01)** - Xbox button pictures with an Xbox controller (`button_style`, default `"auto"`); fixes
+missing walls, floors and textures on Linux with Proton / Wine.
 
 **1.2.1 (2026-11-28)** - the game's sound mixing runs at a higher priority, so the sound keeps up when the PC is busy.
 

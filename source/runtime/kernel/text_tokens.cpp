@@ -136,7 +136,8 @@ PPC_FUNC(sub_8268CF98)
     // pictures for the sticks, d-pad, L1/R1/L2/R2, START and SELECT, and shows the four face buttons with the 360
     // letter pictures of the letters printed on the device: bottom button (360 A) = B, right (360 B) = A, left
     // (360 X) = Y, top (360 Y) = X. FS_BUTTON_STYLE=playstation|xbox|odin overrides the setting (tests).
-    static const Config::ButtonStyle s_style = Config::EffectiveButtonStyle();
+    // Step 39b: asked on every call (button_style "auto" follows the pad in use).
+    const Config::ButtonStyle s_style = Config::EffectiveButtonStyle();
     if (s_style == Config::ButtonStyle::Xbox) { __imp__sub_8268CF98(ctx, base); return; }
 
     constexpr uint32_t kXbox = 0x82F42F38, kPs3 = 0x82F42FC0, kCount = 35; // XBOX360_DPAD_UP .. XBOX360_DPAD_Y

@@ -2,6 +2,17 @@
 
 All releases of Forgotten Sands Recompiled (Windows PC). The newest version is at the top.
 
+## 1.3 (2026-12-01)
+
+- New: Xbox button pictures. `button_style` in `settings.toml` now works on the PC: `"auto"` (the new default) shows
+  Xbox buttons with an Xbox / XInput controller and PlayStation buttons with a DualShock / DualSense or any other
+  controller; `"xbox"` and `"playstation"` always show those. A `settings.toml` from an older version is switched to
+  `"auto"` at the first start (GitHub issue #1).
+- Fixed: missing walls, floors and textures on Linux with Proton / Wine, worse at high frame rates. Wine loads the
+  program where the game's memory belongs, so the game's memory was set up without the link between two views of
+  the same memory that the game relies on; it is now placed elsewhere with that link (GitHub issue #2). Windows
+  was not affected.
+
 ## 1.2.1 (2026-11-28)
 
 - Sound: the game's own sound-mixing thread now runs at a higher priority, so the sound keeps up when the PC is busy

@@ -70,7 +70,27 @@ static uint8_t* MapAliasedGuestMemory()
 Memory::Memory()
 {
 #ifdef _WIN32
-    base = MapAliasedGuestMemory(reinterpret_cast<uint8_t*>(0x100000000ull));
+    // Step 39a (GitHub PC #2, Linux/Proton: missing geometry and textures, worse at high fps): Wine loads the exe at
+    // its preferred base 0x140000000 (Windows relocates it), inside the 4 GB at 0x100000000. The aliased mapping
+    // failed there and the plain fallback below gave memory WITHOUT the 0xA0000000/0xC0000000 aliasing, so data
+    // the game wrote through one view never showed in the other (shader microcode, textures, vertex data).
+    // Now the aliased mapping is tried at another free 4 GB area first.
+    // FS_TEST_BLOCK_GUEST_BASE=1 (test): occupy 0x140000000 like Wine does.
+    if (const char* t = getenv("FS_TEST_BLOCK_GUEST_BASE"); t && *t == '1')
+        VirtualAlloc(reinterpret_cast<void*>(0x140000000ull), 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+    // FS_TEST_NO_ALIAS=1 (test): the old Wine result, plain memory without aliasing.
+    const char* noAlias = getenv("FS_TEST_NO_ALIAS");
+    const bool tryAlias = !(noAlias && *noAlias == '1');
+    base = tryAlias ? MapAliasedGuestMemory(reinterpret_cast<uint8_t*>(0x100000000ull)) : nullptr;
+    for (int attempt = 0; tryAlias && base == nullptr && attempt < 8; attempt++)
+    {
+        void* probe = VirtualAlloc(nullptr, PPC_MEMORY_SIZE, MEM_RESERVE, PAGE_NOACCESS);
+        if (probe == nullptr)
+            break;
+        VirtualFree(probe, 0, MEM_RELEASE);
+        base = MapAliasedGuestMemory(static_cast<uint8_t*>(probe));
+    }
+    aliased = base != nullptr;
     if (base == nullptr)
         base = (uint8_t*)VirtualAlloc((void*)0x100000000ull, PPC_MEMORY_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 
@@ -84,6 +104,7 @@ Memory::Memory()
     VirtualProtect(base, 4096, PAGE_NOACCESS, &oldProtect);
 #else
     base = MapAliasedGuestMemory();
+    aliased = base != nullptr;
     if (base == nullptr)
         base = (uint8_t*)mmap((void*)0x100000000ull, PPC_MEMORY_SIZE, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE | MAP_NORESERVE, -1, 0);
 

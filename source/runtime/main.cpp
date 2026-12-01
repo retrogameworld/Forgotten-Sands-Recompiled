@@ -231,7 +231,8 @@ int main(int argc, char* argv[])
         LOGN_ERROR("Could not reserve 4 GB of guest memory.");
         return 1;
     }
-    LOGFN("Guest memory at host 0x{:X}", (uintptr_t)g_memory.base);
+    LOGFN("Guest memory at host 0x{:X}{}", (uintptr_t)g_memory.base,
+        g_memory.aliased ? "" : " - WARNING: physical memory views not aliased (missing graphics expected)");
 
     LOGFN("XeCrypt SHA self test: {}", XeCryptSelfTest() ? "OK" : "FAILED");
 

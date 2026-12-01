@@ -6,5 +6,5 @@ release_readme.txt
 release/
 *.iso
 game/
-user/
+/user/
 *.log

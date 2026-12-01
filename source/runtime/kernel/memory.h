@@ -8,6 +8,7 @@
 struct Memory
 {
     uint8_t* base{};
+    bool aliased{}; // 0xA0000000 and 0xC0000000 are views of the same memory (see memory.cpp)
 
     Memory();
 

@@ -3936,7 +3936,7 @@ bool Video::CreateHostDevice(const char* sdlVideoDriver)
         if (FsDriverStatus() != "system")
             g_startupError += "\n\n(This was with your custom GPU driver " + FsDriverStatus() + ". Settings > GPU driver > System uses the device's own driver again.)";
         else if (getenv("FS_GPU_DRIVER_DIR") == nullptr && g_startupError.find("shaderInt64") != std::string::npos)
-            g_startupError += "\n\nOn Adreno 6xx devices a custom Turnip driver can help: Settings > GPU driver (see the README).";
+            g_startupError += "\n\nOn Adreno GPUs (for example Adreno 6xx and 730) a custom Turnip driver can help: Settings > GPU driver (see the README).";
 #endif
         LOGFN_ERROR("No usable Vulkan device: {}", g_startupError);
         return false;
