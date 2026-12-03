@@ -1,6 +1,6 @@
 # Forgotten Sands Recompiled
 
-**Version 1.3** - see the [changelog](CHANGELOG.md).
+**Version 1.3.1** - see the [changelog](CHANGELOG.md).
 
 An unofficial native port of **Prince of Persia: The Forgotten Sands** (Xbox 360) for **Windows PC** and **Android**,
 made by static recompilation. The game's Xbox 360 program was translated into native x86-64 and ARM64 code, and the
@@ -130,6 +130,9 @@ game files.
 ## Changelog
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Latest version:
+
+**1.3.1 (2026-12-03)** - fixes Upgrade Points staying at 0 in the Upgrade Menu after levelling up. Points earned
+before the update show up after updating.
 
 **1.3 (2026-12-01)** - Xbox button pictures with an Xbox controller (`button_style`, default `"auto"`); fixes
 missing walls, floors and textures on Linux with Proton / Wine.

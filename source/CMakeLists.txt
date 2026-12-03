@@ -171,6 +171,7 @@ set(FS_RUNTIME_SOURCES
     "${RT}/kernel/frame_time_hooks.cpp"
     "${RT}/kernel/camera_hooks.cpp"
     "${RT}/kernel/uplay_hooks.cpp"
+    "${RT}/kernel/recomp_fixes.cpp" # Step 40: guest functions XenonRecomp translated wrongly (GitHub Android #6)
     "${RT}/gpu/achievement_toast.cpp" # Step 38f (PC only; empty elsewhere)
     "${RT}/kernel/achievements.cpp"
     "${RT}/kernel/import_log.cpp"

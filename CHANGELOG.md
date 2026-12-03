@@ -2,6 +2,14 @@
 
 All releases of Forgotten Sands Recompiled (Windows PC). The newest version is at the top.
 
+## 1.3.1 (2026-12-03)
+
+- Fixed: Upgrade Points did not add up (reported on GitHub for the Android version, the same on the PC). Levelling
+  up showed the "new Upgrade Points" message, but the Upgrade Menu always said 0 points, so nothing could be bought.
+  A piece of the game's code that tells which upgrades are already bought was translated wrongly, so 11 of the
+  upgrades counted as bought and used up every point earned. Points earned before this version are not lost: they
+  show up in the Upgrade Menu after updating.
+
 ## 1.3 (2026-12-01)
 
 - New: Xbox button pictures. `button_style` in `settings.toml` now works on the PC: `"auto"` (the new default) shows
