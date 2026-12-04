@@ -1,6 +1,6 @@
 # Forgotten Sands Recompiled
 
-**Version 1.3.2** - see the [changelog](CHANGELOG.md).
+**Version 1.3.3** - see the [changelog](CHANGELOG.md).
 
 An unofficial native port of **Prince of Persia: The Forgotten Sands** (Xbox 360) for **Windows PC** and **Android**,
 made by static recompilation. The game's Xbox 360 program was translated into native x86-64 and ARM64 code, and the
@@ -130,6 +130,9 @@ game files.
 ## Changelog
 
 The full history is in [CHANGELOG.md](CHANGELOG.md). Latest version:
+
+**1.3.3 (2026-12-04)** - old saves no longer pile up (they are deleted after each new save is written); longer
+play sessions tested without crashes or memory growth.
 
 **1.3.2 (2026-12-04)** - bought upgrades, XP and level are now kept after restarting the game (they were lost at
 every restart). Kept from your first save on 1.3.2 onwards.

@@ -186,6 +186,72 @@ static std::filesystem::path ContentPath(const XCONTENT_DATA* data)
     return base / std::filesystem::path(std::u8string_view((const char8_t*)name.c_str()));
 }
 
+// Step 42: old saves are deleted again (they piled up: one 1 MB folder per checkpoint). The game deletes its current
+// save and then creates a new one with the time in its name. To never lose progress, the delete only waits here; the
+// old folders go once the new save is closed with data in it. At that point every older save of the same kind
+// (same last 8 characters of the name, older time in the first 16) is removed too, which also clears saves left
+// over from versions that never deleted. Only folder names in the game's own 32-hex-digit format are touched.
+namespace
+{
+    std::mutex g_saveMutex;
+    std::vector<std::filesystem::path> g_pendingSaveDeletes;
+    std::unordered_map<std::string, std::filesystem::path> g_newSaveByRoot; // lower-case root -> folder just created
+
+    bool IsGameSaveName(const std::string& name)
+    {
+        return name.size() == 32 && std::all_of(name.begin(), name.end(), [](char c) { return isxdigit((unsigned char)c) != 0; });
+    }
+
+    uint64_t FolderDataBytes(const std::filesystem::path& folder)
+    {
+        std::error_code ec;
+        uint64_t bytes = 0;
+        for (auto& entry : std::filesystem::directory_iterator(folder, ec))
+            if (entry.is_regular_file(ec))
+                bytes += entry.file_size(ec);
+        return bytes;
+    }
+
+    void FinishSave(const std::filesystem::path& folder)
+    {
+        std::vector<std::filesystem::path> remove;
+        {
+            std::lock_guard lock(g_saveMutex);
+            remove.swap(g_pendingSaveDeletes);
+        }
+        const std::string name = (const char*)folder.filename().u8string().c_str();
+        const uint64_t bytes = FolderDataBytes(folder);
+        if (bytes == 0 || !IsGameSaveName(name))
+        {
+            LOGFN_WARNING("[save] {}: {} bytes written, old saves kept", name, bytes);
+            std::lock_guard lock(g_saveMutex);
+            g_pendingSaveDeletes.insert(g_pendingSaveDeletes.end(), remove.begin(), remove.end());
+            return;
+        }
+
+        std::error_code ec;
+        for (auto& entry : std::filesystem::directory_iterator(folder.parent_path(), ec))
+        {
+            const std::string other = (const char*)entry.path().filename().u8string().c_str();
+            if (entry.is_directory(ec) && IsGameSaveName(other) && other != name &&
+                other.compare(16, 16, name, 16, 16) == 0 && other.compare(0, 16, name, 0, 16) < 0)
+                remove.push_back(entry.path());
+        }
+
+        size_t removed = 0;
+        for (auto& old : remove)
+        {
+            if (old == folder || !std::filesystem::is_directory(old, ec))
+                continue;
+            if (std::filesystem::remove_all(old, ec) != static_cast<std::uintmax_t>(-1) && !ec)
+                removed++;
+            else
+                LOGFN_WARNING("[save] could not delete {}: {}", (const char*)old.u8string().c_str(), ec.message());
+        }
+        LOGFN("[save] {} written ({} bytes), {} old save(s) deleted", name, bytes, removed);
+    }
+}
+
 uint32_t XamContentCreateEx(uint32_t dwUserIndex, const char* szRootName, const XCONTENT_DATA* pContentData,
     uint32_t dwContentFlags, be<uint32_t>* pdwDisposition, be<uint32_t>* pdwLicenseMask,
     uint32_t dwFileCacheSize, uint64_t uliContentSize, XXOVERLAPPED* pOverlapped)
@@ -206,6 +272,11 @@ uint32_t XamContentCreateEx(uint32_t dwUserIndex, const char* szRootName, const 
         if (!exists)
             std::filesystem::create_directories(path, ec);
         XamRootCreate(szRootName, (const char*)path.u8string().c_str());
+        if (pContentData->dwContentType == XCONTENTTYPE_SAVEDATA && (mode == 1 || mode == 2 || mode == 4))
+        {
+            std::lock_guard lock(g_saveMutex);
+            g_newSaveByRoot[LowerRoot(szRootName)] = path;
+        }
     }
 
     LOGFN("XamContentCreateEx(root \"{}\", type {}, name \"{}\", mode {}) -> {} ({})", szRootName, pContentData->dwContentType.get(),
@@ -223,6 +294,20 @@ uint32_t XamContentCreateEx(uint32_t dwUserIndex, const char* szRootName, const 
 uint32_t XamContentClose(const char* szRootName, XXOVERLAPPED* pOverlapped)
 {
     XamRootDelete(szRootName);
+
+    std::filesystem::path created;
+    {
+        std::lock_guard lock(g_saveMutex);
+        auto it = g_newSaveByRoot.find(LowerRoot(szRootName));
+        if (it != g_newSaveByRoot.end())
+        {
+            created = it->second;
+            g_newSaveByRoot.erase(it);
+        }
+    }
+    if (!created.empty())
+        FinishSave(created);
+
     return CompleteOverlapped(pOverlapped, X_ERROR_SUCCESS);
 }
 
@@ -233,8 +318,17 @@ uint32_t XamContentFlush(const char* szRootName, XXOVERLAPPED* pOverlapped)
 
 uint32_t XamContentDelete(uint32_t userIndex, const XCONTENT_DATA* pContentData, XXOVERLAPPED* pOverlapped)
 {
-    LOGFN_WARNING("XamContentDelete(\"{}\") - not deleting anything (saves are kept)", std::string(pContentData->szFileName, strnlen(pContentData->szFileName, sizeof(pContentData->szFileName))));
-    return CompleteOverlapped(pOverlapped, X_ERROR_SUCCESS);
+    const auto path = ContentPath(pContentData);
+    std::error_code ec;
+    const bool exists = pContentData->dwContentType == XCONTENTTYPE_SAVEDATA && std::filesystem::is_directory(path, ec);
+    if (exists)
+    {
+        std::lock_guard lock(g_saveMutex);
+        g_pendingSaveDeletes.push_back(path);
+    }
+    LOGFN("XamContentDelete(\"{}\") -> {}", std::string(pContentData->szFileName, strnlen(pContentData->szFileName, sizeof(pContentData->szFileName))),
+        exists ? "deleted once the new save is written" : "not found");
+    return CompleteOverlapped(pOverlapped, X_ERROR_SUCCESS); // as before: the game never sees a failed delete
 }
 
 uint32_t XamContentGetCreator(uint32_t userIndex, const XCONTENT_DATA* contentData, be<uint32_t>* isCreator, be<uint64_t>* xuid, XXOVERLAPPED* overlapped)

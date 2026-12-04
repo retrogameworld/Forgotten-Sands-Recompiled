@@ -1070,6 +1070,29 @@ void RtlInitAnsiString(XANSI_STRING* destination, char* source)
     destination->Buffer = source;
 }
 
+// Step 42: was an unimplemented import that returned 0 ("equal") for every compare. The game's system library
+// uses it to check path prefixes. Like the kernel: compare up to the shorter length, then by length.
+int32_t RtlCompareStringN(const char* s1, uint32_t len1, const char* s2, uint32_t len2, uint32_t caseInsensitive)
+{
+    int32_t result = 0;
+    const uint32_t n = std::min(len1, len2);
+    for (uint32_t i = 0; i < n && result == 0; i++)
+    {
+        int a = uint8_t(s1[i]), b = uint8_t(s2[i]);
+        if (caseInsensitive & 0xFF)
+            a = toupper(a), b = toupper(b);
+        result = a - b;
+    }
+    if (result == 0)
+        result = int32_t(len1) - int32_t(len2);
+
+    static std::atomic<int> s_logged;
+    if (s_logged.fetch_add(1) < 16)
+        LOGFN("[rtl] RtlCompareStringN(\"{}\", \"{}\", ci {}) -> {}", std::string(s1, std::min<uint32_t>(len1, 64)),
+            std::string(s2, std::min<uint32_t>(len2, 64)), caseInsensitive & 0xFF, result);
+    return result;
+}
+
 void RtlInitUnicodeString(XUNICODE_STRING* destination, be<uint16_t>* source)
 {
     uint16_t length = 0;
@@ -1407,6 +1430,7 @@ GUEST_IMPORT(RtlTimeToTimeFields, RtlTimeToTimeFields);
 GUEST_IMPORT(RtlTimeFieldsToTime, RtlTimeFieldsToTime);
 GUEST_IMPORT(RtlInitAnsiString, RtlInitAnsiString);
 GUEST_IMPORT(RtlInitUnicodeString, RtlInitUnicodeString);
+GUEST_IMPORT(RtlCompareStringN, RtlCompareStringN);
 GUEST_IMPORT(RtlFreeAnsiString, RtlFreeAnsiString);
 GUEST_IMPORT(RtlUnicodeStringToAnsiString, RtlUnicodeStringToAnsiString);
 GUEST_IMPORT(RtlUnicodeToMultiByteN, RtlUnicodeToMultiByteN);

@@ -213,6 +213,9 @@ int main(int argc, char* argv[])
     // files/env.txt)
     if (const char* e = getenv("FS_SHOT"); e && strchr(e, ':'))
         shots.emplace_back(uint32_t(atoi(e)), std::filesystem::path(strchr(e, ':') + 1));
+    // Step 42: FS_INPUT_SCRIPT=<file> - the same as --input-script (for Android test runs, set in files/env.txt)
+    if (const char* e = getenv("FS_INPUT_SCRIPT"); e && *e && inputScript.empty())
+        inputScript = std::filesystem::path(e);
     os::logger::g_verbose = Config::Verbose;
     os::logger::Init(*logFile);
 #ifdef __ANDROID__
