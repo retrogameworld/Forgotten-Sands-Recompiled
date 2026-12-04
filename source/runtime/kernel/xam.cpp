@@ -728,39 +728,201 @@ uint32_t XMsgStartIORequestEx(uint32_t app, uint32_t message, XXOVERLAPPED* over
     return CompleteOverlapped(overlapped, X_ERROR_SUCCESS);
 }
 
-// Forgotten Sands: profile settings (sensitivity, difficulty...). There is no Xbox profile, so every
-// requested setting comes back as "not set" and the game uses its defaults.
-// Result: { setting_count, settings_ptr } followed by setting_count X_USER_PROFILE_SETTING (0x28 bytes:
-// from, user_index/xuid (8), setting_id, data (type + value, 16)).
+// Forgotten Sands: profile settings. Step 41 (GitHub Android #7, "Purchased Skill Tree Upgrades Are Not Saved
+// Between Sessions"): the game writes profile settings (XamUserWriteProfileSettings) right before every checkpoint
+// save and reads them back when it starts. That import used to be a stub that threw the data away, and every read
+// answered "not set", so whatever the game keeps there was lost at every restart. They are now kept per user folder
+// in <user>/profile_settings.bin and given back on the next read (the 360 keeps them in the Xbox profile).
+// X_USER_PROFILE_SETTING (0x28 bytes): +0 from (0 = not set, 1 = default, 2 = title), +8 user index (or xuid, 8),
+// +0x10 setting id, +0x18 X_USER_DATA (type byte; value at +0x20: int / int64 / double / float / filetime, or for
+// unicode (4) and binary (6) { size, guest pointer }). Setting id bits: type << 28 | max size << 16 | number.
+namespace
+{
+    struct ProfileSetting
+    {
+        uint8_t type = 0;
+        std::vector<uint8_t> value; // binary / unicode: the data; other types: the 8 raw bytes at +0x20
+    };
+
+    std::mutex g_profileMutex;
+    std::map<uint32_t, ProfileSetting> g_profileSettings;
+    bool g_profileLoaded = false;
+
+    std::filesystem::path ProfileSettingsPath() { return GetUserPath() / "profile_settings.bin"; }
+
+    bool ProfileTypeHasBuffer(uint8_t type) { return type == 4 || type == 6; }
+
+    void LoadProfileSettingsLocked()
+    {
+        if (g_profileLoaded)
+            return;
+        g_profileLoaded = true;
+        std::ifstream in(ProfileSettingsPath(), std::ios::binary);
+        if (!in)
+            return;
+        char magic[4]{};
+        uint32_t count = 0;
+        in.read(magic, 4);
+        in.read(reinterpret_cast<char*>(&count), 4);
+        if (!in || memcmp(magic, "FSPS", 4) != 0 || count > 4096)
+        {
+            LOGN_WARNING("[profile] profile_settings.bin is not readable, ignored");
+            return;
+        }
+        for (uint32_t i = 0; i < count; i++)
+        {
+            uint32_t id = 0, size = 0;
+            ProfileSetting s;
+            in.read(reinterpret_cast<char*>(&id), 4);
+            in.read(reinterpret_cast<char*>(&s.type), 1);
+            in.read(reinterpret_cast<char*>(&size), 4);
+            if (!in || size > 0x10000)
+                break;
+            s.value.resize(size);
+            in.read(reinterpret_cast<char*>(s.value.data()), size);
+            if (!in)
+                break;
+            g_profileSettings[id] = std::move(s);
+        }
+        LOGFN("[profile] {} profile settings loaded", g_profileSettings.size());
+    }
+
+    void SaveProfileSettingsLocked()
+    {
+        const auto path = ProfileSettingsPath();
+        auto tmp = path;
+        tmp += ".tmp";
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            if (!out)
+            {
+                LOGN_ERROR("[profile] cannot write profile_settings.bin");
+                return;
+            }
+            const uint32_t count = uint32_t(g_profileSettings.size());
+            out.write("FSPS", 4);
+            out.write(reinterpret_cast<const char*>(&count), 4);
+            for (const auto& [id, s] : g_profileSettings)
+            {
+                const uint32_t size = uint32_t(s.value.size());
+                out.write(reinterpret_cast<const char*>(&id), 4);
+                out.write(reinterpret_cast<const char*>(&s.type), 1);
+                out.write(reinterpret_cast<const char*>(&size), 4);
+                out.write(reinterpret_cast<const char*>(s.value.data()), size);
+            }
+            if (!out)
+            {
+                LOGN_ERROR("[profile] writing profile_settings.bin failed");
+                return;
+            }
+        }
+        std::error_code ec;
+        std::filesystem::rename(tmp, path, ec);
+        if (ec)
+            LOGFN_ERROR("[profile] cannot replace profile_settings.bin: {}", ec.message());
+    }
+}
+
 uint32_t XamUserReadProfileSettings(uint32_t titleId, uint32_t userIndex, uint32_t xuidCount, be<uint64_t>* xuids,
     uint32_t settingCount, be<uint32_t>* settingIds, be<uint32_t>* bufferSize, uint8_t* buffer)
 {
     // 9th argument (overlapped) is on the stack.
     auto& ctx = *GetPPCContext();
     auto* overlapped = reinterpret_cast<XXOVERLAPPED*>(g_memory.Translate(*reinterpret_cast<be<uint32_t>*>(g_memory.Translate(ctx.r1.u32 + 0x54))));
-    const uint32_t needed = 8 + settingCount * 0x28;
     if (bufferSize == nullptr)
         return X_ERROR_INVALID_PARAMETER;
+
+    // Like the real XAM: room for every setting plus the largest data each binary / unicode setting can hold.
+    uint32_t needed = 8 + settingCount * 0x28;
+    for (uint32_t i = 0; settingIds && i < settingCount; i++)
+    {
+        const uint32_t id = settingIds[i];
+        if (ProfileTypeHasBuffer(uint8_t(id >> 28)))
+            needed += (id >> 16) & 0xFFF;
+    }
     if (buffer == nullptr || *bufferSize < needed)
     {
+        LOG_FIRST(4, "[profile] XamUserReadProfileSettings: {} settings, buffer {} < {} needed", settingCount, bufferSize ? uint32_t(*bufferSize) : 0u, needed);
         *bufferSize = needed;
         return 0x7A; // ERROR_INSUFFICIENT_BUFFER
     }
+
+    std::lock_guard lock(g_profileMutex);
+    LoadProfileSettingsLocked();
     memset(buffer, 0, needed);
     auto header = reinterpret_cast<be<uint32_t>*>(buffer);
     header[0] = settingCount;
     header[1] = g_memory.MapVirtual(buffer + 8);
+    uint32_t extra = 8 + settingCount * 0x28;
+    uint32_t found = 0;
     for (uint32_t i = 0; i < settingCount; i++)
     {
-        auto s = reinterpret_cast<be<uint32_t>*>(buffer + 8 + i * 0x28);
-        s[0] = 0;                                  // from: none (default)
-        s[1] = userIndex;
-        s[3] = settingIds ? uint32_t(settingIds[i]) : 0;
+        uint8_t* s = buffer + 8 + i * 0x28;
+        const uint32_t id = settingIds ? uint32_t(settingIds[i]) : 0;
+        *reinterpret_cast<be<uint32_t>*>(s + 0x08) = userIndex;
+        *reinterpret_cast<be<uint32_t>*>(s + 0x10) = id;
+        const auto it = g_profileSettings.find(id);
+        if (it == g_profileSettings.end())
+            continue; // from 0 = not set: the game uses its default
+        const auto& stored = it->second;
+        *reinterpret_cast<be<uint32_t>*>(s + 0x00) = 2; // from the title
+        s[0x18] = stored.type;
+        if (ProfileTypeHasBuffer(stored.type))
+        {
+            const uint32_t room = (id >> 16) & 0xFFF;
+            const uint32_t size = std::min<uint32_t>(uint32_t(stored.value.size()), room);
+            memcpy(buffer + extra, stored.value.data(), size);
+            *reinterpret_cast<be<uint32_t>*>(s + 0x20) = size;
+            *reinterpret_cast<be<uint32_t>*>(s + 0x24) = g_memory.MapVirtual(buffer + extra);
+            extra += room;
+        }
+        else
+        {
+            memcpy(s + 0x20, stored.value.data(), std::min<size_t>(stored.value.size(), 8));
+        }
+        found++;
     }
-    LOG_ONCE("XamUserReadProfileSettings: {} settings reported as not set (game defaults)", settingCount);
+    LOG_FIRST(8, "[profile] XamUserReadProfileSettings: {} settings asked, {} stored ones given back", settingCount, found);
     if (g_memory.MapVirtual(overlapped) != 0 && overlapped != reinterpret_cast<XXOVERLAPPED*>(g_memory.base))
         return CompleteOverlapped(overlapped, X_ERROR_SUCCESS);
     return X_ERROR_SUCCESS;
+}
+
+uint32_t XamUserWriteProfileSettings(uint32_t titleId, uint32_t userIndex, uint32_t settingCount, uint8_t* settings, XXOVERLAPPED* overlapped)
+{
+    if (settings == nullptr || settingCount > 1024)
+        return CompleteOverlapped(overlapped, X_ERROR_INVALID_PARAMETER);
+
+    std::lock_guard lock(g_profileMutex);
+    LoadProfileSettingsLocked();
+    for (uint32_t i = 0; i < settingCount; i++)
+    {
+        const uint8_t* s = settings + i * 0x28;
+        const uint32_t id = *reinterpret_cast<const be<uint32_t>*>(s + 0x10);
+        ProfileSetting value;
+        value.type = s[0x18];
+        if (ProfileTypeHasBuffer(value.type))
+        {
+            const uint32_t size = *reinterpret_cast<const be<uint32_t>*>(s + 0x20);
+            const uint32_t ptr = *reinterpret_cast<const be<uint32_t>*>(s + 0x24);
+            const uint32_t room = (id >> 16) & 0xFFF;
+            if (ptr == 0 || size > room)
+            {
+                LOG_FIRST(8, "[profile] XamUserWriteProfileSettings: setting 0x{:08X} type {} size {} (room {}) not stored", id, value.type, size, room);
+                continue;
+            }
+            const auto* data = static_cast<const uint8_t*>(g_memory.Translate(ptr));
+            value.value.assign(data, data + size);
+        }
+        else
+        {
+            value.value.assign(s + 0x20, s + 0x28);
+        }
+        LOG_FIRST(24, "[profile] XamUserWriteProfileSettings: setting 0x{:08X} type {} {} bytes", id, value.type, value.value.size());
+        g_profileSettings[id] = std::move(value);
+    }
+    SaveProfileSettingsLocked();
+    return CompleteOverlapped(overlapped, X_ERROR_SUCCESS);
 }
 
 uint32_t XMsgCancelIORequest(XXOVERLAPPED* overlapped, uint32_t wait)
@@ -859,6 +1021,7 @@ GUEST_IMPORT(XMsgInProcessCall, XMsgInProcessCall);
 GUEST_IMPORT(XMsgStartIORequest, XMsgStartIORequest);
 GUEST_IMPORT(XMsgStartIORequestEx, XMsgStartIORequestEx);
 GUEST_IMPORT(XamUserReadProfileSettings, XamUserReadProfileSettings);
+GUEST_IMPORT(XamUserWriteProfileSettings, XamUserWriteProfileSettings);
 GUEST_IMPORT(XMsgCancelIORequest, XMsgCancelIORequest);
 GUEST_IMPORT(XamAlloc, XamAlloc);
 GUEST_IMPORT(XamFree, XamFree);
